@@ -151,12 +151,188 @@ connection failures.
 The script correctly distinguished successful and unsuccessful health checks.
 
 
+## Task 3 — Containerisation
+
+### 1. Overview
+
+For this task, I containerised a static NGINX application using a custom Docker image based on the pinned `nginx:1.28-alpine-slim` image.
+
+The implementation includes:
+- Custom NGINX configuration serving the static application on port `8080`.
+- A `/healthz` endpoint returning HTTP 200.
+- Non-root NGINX execution.
+- Docker HEALTHCHECK instruction.
+- Build identifier injection using the `BUILD_SHA` build argument.
+- A lightweight image below the required 60 MB limit.
+
+### 2. Reference Application
+
+The starting point for the application was the public GitHub repository:
+
+[anilmaz/anil-tam-app](https://github.com/anilmaz/anil-tam-app)
+
+I cloned the repository and adapted its static application for this assessment. I simplified the HTML and removed unnecessary frontend functionality, then implemented a custom Dockerfile and NGINX configuration to satisfy the assessment requirements.
+
+### 3. Application Structure
+
+```text
+app/
+├── Dockerfile
+├── index.html
+└── nginx.conf
+```
+
+### 4. Dockerfile and NGINX Configuration
+
+The Dockerfile uses `nginx:1.28-alpine-slim` instead of the mutable `latest` tag.
+
+Key implementation details:
+- `ARG BUILD_SHA=unknown` accepts a build identifier.
+- `LABEL` records the source revision as image metadata.
+- `COPY` adds the custom NGINX configuration and application page.
+- `sed` replaces the build identifier placeholder in the HTML and NGINX configuration.
+- `USER nginx` runs NGINX as a non-root user.
+- `EXPOSE 8080` documents the application port.
+- `HEALTHCHECK` checks the `/healthz` endpoint.
+
+The custom NGINX configuration listens on port 8080 and provides a `/healthz` endpoint that returns HTTP 200.
+
+### 5. Building the Docker Image
+
+From the repository root, I built the image using:
+
+```bash
+sudo docker build \
+  --build-arg BUILD_SHA="$(git rev-parse --short HEAD)" \
+  -t containercraft:local \
+  ./app
+```
+
+The build completed successfully.
+
+The build identifier injected during this test was `50323f0`.
+
+### 6. Running the Container
+
+I started the container using:
+
+```bash
+sudo docker run -d \
+  --name containercraft-test \
+  -p 8080:8080 \
+  containercraft:local
+```
+
+The container started successfully and Docker reported its health status as `healthy`.
+
+**Screenshot evidence:** ![Running Docker container](docs/screenshots/container-running.png)
+ — shows the running container and its Docker health status.
+
+
+### 7. Docker Image Size
+
+I inspected the resulting image using:
+
+```bash
+sudo docker images containercraft:local
+```
+
+Observed output:
+
+```text
+IMAGE                  ID             DISK USAGE   CONTENT SIZE
+containercraft:local   caf8d8cca5c8   20.5MB       5.72MB
+```
+
+The image has a reported disk usage of **20.5 MB**, comfortably below the assessment's 60 MB limit. Its reported content size is 5.72 MB.
+
+**Screenshot evidence:** ![Docker image size](docs/screenshots/docker-image-size.png)
+ — shows the image name, disk usage, and content size.
+
+### 8. Application Verification
+
+#### Homepage test
+
+I tested the application using:
+
+```bash
+curl -i http://localhost:8080/
+```
+
+The application returned HTTP 200 OK.
+
+Relevant response headers:
+
+```text
+HTTP/1.1 200 OK
+Content-Type: text/html
+X-Build-SHA: 50323f0
+```
+
+The returned HTML displayed the assessment information:
+
+```html
+<h1>ContainerCraft</h1>
+<p>Simple NGINX application deployed with Docker.</p>
+
+<h2>Assessment Information</h2>
+<p>Name: Gift Okereke</p>
+<p>Assessment Date: 17 December 2026</p>
+<p>Build Identifier: 50323f0</p>
+```
+
+This confirmed that the static page was served successfully and the build identifier was injected correctly.
+
+**Screenshot evidence:** ![Homepage response](docs/screenshots/homepage-response.png)
+ — shows the successful homepage response and assessment information.
+
+#### Health endpoint test
+
+I tested the health endpoint using:
+
+```bash
+curl -i http://localhost:8080/healthz
+```
+
+Observed response:
+
+```text
+HTTP/1.1 200 OK
+Server: nginx
+Content-Type: text/plain
+Content-Length: 2
+X-Build-SHA: 50323f0
+
+ok
+```
+
+The endpoint returned HTTP 200 with the expected `ok` response.
+
+**Screenshot evidence:** ![Health endpoint response](docs/screenshots/healthz-response.png) — shows the successful health endpoint response.
+
+### 9. Additional Validation
+
+The following checks were also performed:
+
+- Hadolint was used to lint the Dockerfile. The final check reported only the DL3066 informational message concerning the named non-root user.
+- The container started successfully.
+- Docker reported the container health status as `healthy`.
+- NGINX served the application through port 8080.
+- Both the homepage and health endpoint returned HTTP 200.
+- The build identifier was visible in the HTML and the HTTP response header.
+- The image remained below the required 60 MB limit.
+
+### 10. Result
+
+The NGINX application was successfully containerised and tested. The implementation satisfies the Task 3 requirements, including a pinned base image, custom NGINX configuration, non-root execution, health checking, build identifier injection, and the image-size limit.
+
+
 ## Implementation Status
 
 - [x] Repository initialization
 - [x] System information script
 - [x] Application health-check script
-- [ ] Dockerized NGINX application
+- [x] Dockerized NGINX application
 - [ ] GitHub Actions CI/CD pipeline
 - [ ] Nomad deployment
 - [ ] Loki log monitoring
