@@ -1,5 +1,7 @@
 # DevOps Intern Final Assessment
 
+[![CI](https://github.com/Russellite/devops-intern-final/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Russellite/devops-intern-final/actions/workflows/ci.yml)
+
 Name: GIFT OKEREKE
 Date: 2026-12-17
 
@@ -25,8 +27,7 @@ GitHub → GitHub Actions → Container Registry → Nomad → NGINX
 Loki and Grafana will provide log collection and visualization.
 
 ## Project Structure
-
-
+```text
 ├── .github/workflows/
 ├── app/
 ├── docs/
@@ -36,6 +37,7 @@ Loki and Grafana will provide log collection and visualization.
 ├── scripts/
 ├── .gitignore
 └── README.md
+```
 
 ## Prerequisites
 
@@ -48,8 +50,6 @@ Loki and Grafana will provide log collection and visualization.
 
 Additional tools such as HashiCorp Nomad, Consul, Loki and Grafana
 will be introduced in the relevant setup instructions.
-
-
 
 ## Shell Scripts
 
@@ -150,7 +150,6 @@ connection failures.
 
 The script correctly distinguished successful and unsuccessful health checks.
 
-
 ## Task 3 — Containerisation
 
 ### 1. Overview
@@ -225,9 +224,7 @@ sudo docker run -d \
 
 The container started successfully and Docker reported its health status as `healthy`.
 
-**Screenshot evidence:** ![Running Docker container](docs/screenshots/container-running.png)
- — shows the running container and its Docker health status.
-
+**Screenshot evidence:** ![Running Docker container](docs/screenshots/container-running.png) — shows the running container and its Docker health status.
 
 ### 7. Docker Image Size
 
@@ -246,8 +243,7 @@ containercraft:local   caf8d8cca5c8   20.5MB       5.72MB
 
 The image has a reported disk usage of **20.5 MB**, comfortably below the assessment's 60 MB limit. Its reported content size is 5.72 MB.
 
-**Screenshot evidence:** ![Docker image size](docs/screenshots/docker-image-size.png)
- — shows the image name, disk usage, and content size.
+**Screenshot evidence:** ![Docker image size](docs/screenshots/docker-image-size.png) — shows the image name, disk usage, and content size.
 
 ### 8. Application Verification
 
@@ -283,8 +279,7 @@ The returned HTML displayed the assessment information:
 
 This confirmed that the static page was served successfully and the build identifier was injected correctly.
 
-**Screenshot evidence:** ![Homepage response](docs/screenshots/homepage-response.png)
- — shows the successful homepage response and assessment information.
+**Screenshot evidence:** ![Homepage response](docs/screenshots/homepage-response.png) — shows the successful homepage response and assessment information.
 
 #### Health endpoint test
 
@@ -326,6 +321,39 @@ The following checks were also performed:
 
 The NGINX application was successfully containerised and tested. The implementation satisfies the Task 3 requirements, including a pinned base image, custom NGINX configuration, non-root execution, health checking, build identifier injection, and the image-size limit.
 
+## Task 4: GitHub Actions CI/CD Pipeline
+
+This task implements an automated CI/CD pipeline using GitHub Actions.
+
+The workflow validates the application, builds the Docker image, runs
+container health checks, and verifies that the application is accessible.
+
+### CI Pipeline
+
+The GitHub Actions workflow performs the following steps:
+
+1. Checks out the repository.
+2. Sets up Docker.
+3. Builds the NGINX application image.
+4. Runs Hadolint to validate the Dockerfile.
+5. Starts the application container.
+6. Tests the application health endpoint.
+7. Tests the application homepage.
+8. Cleans up the test container.
+
+### CI Failure Test
+
+The pipeline was tested by introducing a deliberate failure to verify
+that GitHub Actions correctly blocks an unsuccessful build.
+
+![CI pipeline failure test](docs/screenshots/ci-gate-fails.png)
+
+### Pipeline Result
+
+After correcting the failure, the GitHub Actions workflow completed
+successfully, with all pipeline jobs passing.
+
+![Successful CI pipeline execution](docs/screenshots/ci-pipeline-success.png)
 
 ## Implementation Status
 
@@ -333,7 +361,7 @@ The NGINX application was successfully containerised and tested. The implementat
 - [x] System information script
 - [x] Application health-check script
 - [x] Dockerized NGINX application
-- [ ] GitHub Actions CI/CD pipeline
+- [x] GitHub Actions CI/CD pipeline
 - [ ] Nomad deployment
 - [ ] Loki log monitoring
 - [ ] Grafana visualization
