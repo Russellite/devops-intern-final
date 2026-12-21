@@ -2,8 +2,9 @@
 
 [![CI](https://github.com/Russellite/devops-intern-final/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Russellite/devops-intern-final/actions/workflows/ci.yml)
 
-Name: GIFT OKEREKE
-Date: 2026-12-17
+**Name:** GIFT OKEREKE
+
+**Assessment Date:** 2026-12-17
 
 A practical DevOps project demonstrating Linux shell scripting, Docker,
 CI/CD automation, workload scheduling with Nomad, and log monitoring
