@@ -356,6 +356,257 @@ successfully, with all pipeline jobs passing.
 
 ![Successful CI pipeline execution](docs/screenshots/ci-pipeline-success.png)
 
+## Task 5: Nomad Deployment
+
+This task deploys the containerised NGINX application using HashiCorp Nomad
+with Consul service registration and health monitoring.
+
+### 1. Deployment Overview
+
+The application is deployed as a Nomad service job using the Docker driver.
+Nomad pulls the image from GitHub Container Registry (GHCR), allocates a
+dynamic host port, and maps it to the application's container port 8080.
+
+Consul registers the service and continuously checks the application's
+HTTP health endpoint.
+
+**Deployment architecture:**
+
+GitHub Actions → GHCR → Nomad → Docker → NGINX
+
+Consul provides service registration and health monitoring.
+
+### 2. Nomad Job Configuration
+
+The job specification is located at:
+
+`nomad/nginx-app.nomad.hcl`
+
+The configuration includes:
+
+- **Job type:** service
+- **Task group:** web
+- **Task:** nginx
+- **Driver:** Docker
+- **Image repository:** `ghcr.io/russellite/devops-intern-final`
+- **Image tag:** Parameterised through the `image_tag` HCL variable.
+- **Container port:** 8080
+- **Host port:** Dynamically allocated by Nomad.
+
+The image tag is supplied at deployment time rather than hardcoded into
+the job specification. This allows a specific CI-built image to be deployed
+using its commit SHA.
+
+### 3. Resource Allocation
+
+The task is configured with the following resources:
+
+| Resource | Allocation |
+|---|---:|
+| CPU | 100 MHz |
+| Memory | 64 MiB |
+
+These values meet the assessment requirements. No resource allocation
+deviation was necessary.
+
+### 4. Service Discovery and Health Checks
+
+The application is registered with Consul under the service name
+`nginx-app`.
+
+Consul performs an HTTP health check against `/healthz` using the
+dynamically allocated service port.
+
+| Setting | Configuration |
+|---|---|
+| Check name | `nginx-http-health` |
+| Check type | HTTP |
+| Endpoint | `/healthz` |
+| Interval | 10 seconds |
+| Timeout | 2 seconds |
+
+The health check returned HTTP 200, and Consul reported its status as
+`passing`.
+
+![Consul HTTP health check passing](docs/screenshots/consul-health-check.png)
+
+### 5. Deployment Policies
+
+The Nomad job defines deployment, restart, and rescheduling policies.
+
+**Rolling update configuration:**
+
+- `max_parallel = 1`
+- `min_healthy_time = "10s"`
+- `healthy_deadline = "2m"`
+- `auto_revert = true`
+
+These settings allow one allocation to be updated at a time and enable
+automatic rollback if a deployment fails its health requirements.
+
+**Restart policy:**
+
+- Maximum attempts: 3
+- Interval: 5 minutes
+- Delay: 15 seconds
+- Mode: fail
+
+**Rescheduling policy:**
+
+- Initial delay: 30 seconds
+- Delay function: exponential
+- Maximum delay: 5 minutes
+- Unlimited retries: enabled
+
+### 6. Job Validation
+
+The job specification was validated using:
+
+```bash
+nomad job validate \
+  -var="image_tag=a0262e3e0f994dfecbdf2c225ada5110a5b17df8" \
+  nomad/nginx-app.nomad.hcl
+```
+
+Nomad reported:
+
+`Job validation successful`
+
+![Nomad job validation](docs/screenshots/nomad-job-validate.png)
+
+### 7. Deployment Planning
+
+Before deployment, a scheduler dry-run was performed:
+
+```bash
+nomad job plan \
+  -var="image_tag=a0262e3e0f994dfecbdf2c225ada5110a5b17df8" \
+  nomad/nginx-app.nomad.hcl
+```
+
+The scheduler reported:
+
+`All tasks successfully allocated.`
+
+![Nomad job plan](docs/screenshots/nomad-job-plan.png)
+
+### 8. Deploying the Application
+
+The job was submitted using:
+
+```bash
+nomad job run \
+  -check-index 0 \
+  -var="image_tag=a0262e3e0f994dfecbdf2c225ada5110a5b17df8" \
+  nomad/nginx-app.nomad.hcl
+```
+
+The deployment completed successfully.
+
+The deployment reported:
+
+- Desired allocations: 1
+- Placed allocations: 1
+- Healthy allocations: 1
+- Unhealthy allocations: 0
+- Deployment status: successful
+
+![Successful Nomad deployment](docs/screenshots/nomad-job-run.png)
+
+### 9. Job and Allocation Verification
+
+The overall job status was checked using:
+
+```bash
+nomad job status nginx-app
+```
+
+The job reported `running`, with one healthy allocation and a successful
+latest deployment.
+
+![Nomad job status](docs/screenshots/nomad-job-status.png)
+
+The allocation was inspected using:
+
+```bash
+nomad alloc status 53c71680
+```
+
+The allocation reported:
+
+- Client status: running
+- Deployment health: healthy
+- Task status: running
+- Dynamic host port: 27824
+- Container port: 8080
+- CPU allocation: 100 MHz
+- Memory allocation: 64 MiB
+- Total restarts: 0
+
+The allocated host port is dynamic and may differ when the job is deployed
+again.
+
+![Nomad allocation status](docs/screenshots/nomad-alloc-status.png)
+
+### 10. Application Health Verification
+
+The deployed application was tested through its dynamically allocated port.
+
+**Health-check script:**
+
+```bash
+PORT=27824
+./scripts/healthcheck.sh http://localhost:$PORT/healthz
+```
+
+Result:
+
+`OK: http://localhost:27824/healthz returned HTTP 200`
+
+![Nomad application health-check script](docs/screenshots/nomad-healthcheck-script.png)
+
+**Homepage test:**
+
+```bash
+curl -i http://localhost:$PORT/
+```
+
+The homepage returned `HTTP/1.1 200 OK` and displayed the ContainerCraft
+application information.
+
+The response also included the deployed image's build identifier:
+
+`X-Build-SHA: a0262e3e0f994dfecbdf2c225ada5110a5b17df8`
+
+![Nomad application homepage response](docs/screenshots/nomad-homepage-response.png)
+
+**Consul health verification:**
+
+```bash
+curl -s localhost:8500/v1/health/checks/nginx-app | head -c 600
+```
+
+Consul reported:
+
+- Check name: `nginx-http-health`
+- Status: `passing`
+- Output: HTTP GET to the allocated health endpoint returned `200 OK`.
+- Check interval: 10 seconds
+- Check timeout: 2 seconds
+
+These results confirm that the application was running and that Consul
+was successfully monitoring its health.
+
+### 11. Task 5 Result
+
+The NGINX application was successfully deployed using HashiCorp Nomad.
+The job passed validation and planning, the deployment completed
+successfully, and its allocation remained healthy.
+
+The application homepage and health endpoint returned HTTP 200, while
+Consul reported the registered HTTP health check as passing.
+
+
 ## Implementation Status
 
 - [x] Repository initialization
@@ -363,7 +614,7 @@ successfully, with all pipeline jobs passing.
 - [x] Application health-check script
 - [x] Dockerized NGINX application
 - [x] GitHub Actions CI/CD pipeline
-- [ ] Nomad deployment
+- [x] Nomad deployment
 - [ ] Loki log monitoring
 - [ ] Grafana visualization
 - [ ] Final documentation
