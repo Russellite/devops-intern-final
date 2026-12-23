@@ -606,6 +606,74 @@ successfully, and its allocation remained healthy.
 The application homepage and health endpoint returned HTTP 200, while
 Consul reported the registered HTTP health check as passing.
 
+## Task 6: Log Aggregation with Grafana Loki
+
+Implemented centralized log aggregation for the ContainerCraft application using Grafana Loki, Promtail and Grafana.
+
+### 1. Implementation
+
+The monitoring stack was deployed using Docker Compose and consists of:
+
+- **Loki:** Centralized log storage and querying.
+- **Promtail:** Discovers Nomad-managed Docker containers, collects their logs and forwards them to Loki.
+- **Grafana:** Provides an interface for exploring and querying application logs.
+
+Promtail uses Docker service discovery to collect logs from containers labelled `logging=promtail`.
+
+The following labels were configured and verified:
+
+- `job`
+- `container`
+- `service`
+- `nomad_alloc_id`
+
+### 2. Log Collection and Verification
+
+Generated successful HTTP 200 requests and unsuccessful HTTP 404 requests against the deployed NGINX application to verify log collection.
+
+The following LogQL queries were executed in Grafana Explore.
+
+**Query 1: Retrieve all NGINX application logs**
+
+```logql
+{job="nginx-app"}
+```
+
+This query confirmed that application logs were successfully ingested into Loki.
+
+![Loki all application logs](docs/screenshots/loki-all-logs.png)
+
+**Query 2: Filter HTTP 404 responses**
+
+```logql
+{job="nginx-app"} |= " 404 "
+```
+
+This query isolated unsuccessful HTTP requests and returned the generated 404 responses.
+
+![Loki 404 filtered logs](docs/screenshots/loki-404-filter.png)
+
+**Query 3: Parse NGINX access logs and filter non-200 responses**
+
+```logql
+{job="nginx-app"} | pattern `<ip> - <user> [<ts>] "<method> <path> <proto>" <status> <size> "<ref>" "<ua>"` | status != "200"
+```
+
+This was the assessment's required query. It parsed NGINX access-log fields and filtered out successful HTTP 200 responses.
+
+The query returned four HTTP 404 log entries for `/does-not-exist`. The extracted fields included the request method, path, protocol, status, response size and user agent.
+
+The required labels `job`, `container`, `service` and `nomad_alloc_id` were also verified in Grafana Explore.
+
+![Loki parsed access logs and non-200 responses](docs/screenshots/loki-explore-404.png)
+
+### 3. Task 6 Result
+
+The Loki monitoring stack successfully collected and stored logs from the Nomad-managed NGINX application.
+
+Grafana Explore successfully retrieved, filtered and parsed the access logs using LogQL. The required application and Nomad allocation labels were verified, confirming end-to-end log aggregation.
+
+For the complete setup instructions, configuration details, queries, verification results and troubleshooting notes, see [Loki Log Aggregation Setup](monitoring/loki_setup.md).
 
 ## Implementation Status
 
@@ -615,6 +683,6 @@ Consul reported the registered HTTP health check as passing.
 - [x] Dockerized NGINX application
 - [x] GitHub Actions CI/CD pipeline
 - [x] Nomad deployment
-- [ ] Loki log monitoring
+- [x] Loki log monitoring
 - [ ] Grafana visualization
 - [ ] Final documentation
