@@ -6,6 +6,8 @@
 
 **Assessment Date:** 2026-12-17
 
+**Submission Date:** 2026-12-24
+
 A practical DevOps project demonstrating Linux shell scripting, Docker,
 CI/CD automation, workload scheduling with Nomad, and log monitoring
 with Loki and Grafana.
@@ -21,11 +23,41 @@ with Loki and Grafana.
 
 ## Architecture
 
-The planned workflow is:
+The project implements an end-to-end workflow from source control to
+container deployment and centralized log monitoring.
 
-GitHub → GitHub Actions → Container Registry → Nomad → NGINX
+```text
+Developer
+   |
+   v
+GitHub Repository
+   |
+   v
+GitHub Actions (CI)
+   |
+   v
+GitHub Container Registry (GHCR)
+   |
+   v
+Nomad ------> Consul (service registration and health checks)
+   |
+   v
+Docker Container (NGINX)
+   |
+   v
+Promtail
+   |
+   v
+Loki
+   |
+   v
+Grafana (log exploration)
+```
 
-Loki and Grafana will provide log collection and visualization.
+GitHub Actions builds, validates and tests the application image before
+publishing it to GHCR. Nomad deploys the selected image, while Consul
+monitors application health. Promtail collects container logs and sends
+them to Loki for querying and exploration through Grafana.
 
 ## Project Structure
 ```text
@@ -42,15 +74,53 @@ Loki and Grafana will provide log collection and visualization.
 
 ## Prerequisites
 
-- Ubuntu Linux
-- Git
-- Docker Engine
-- Docker Compose
-- ShellCheck
-- GitHub account
+The following versions were used and verified during implementation:
 
-Additional tools such as HashiCorp Nomad, Consul, Loki and Grafana
-will be introduced in the relevant setup instructions.
+| Tool | Version |
+|---|---|
+| Ubuntu Linux | Working environment |
+| Git | 2.43.0 |
+| Docker Engine | 29.10.2 |
+| Docker Compose | 5.8.1 |
+| HashiCorp Nomad | 2.1.1 |
+| HashiCorp Consul | 2.1.1 |
+| ShellCheck | 0.9.0 |
+| Grafana Loki | 3.4.2 |
+| Grafana Promtail | 3.4.2 |
+| Grafana | 11.5.2 |
+
+You will also need:
+
+- A GitHub account.
+- Access to GitHub Container Registry (GHCR).
+- An Ubuntu environment capable of running Docker containers.
+- Nomad and Consul configured for the deployment environment.
+
+The versions above document the tested environment. They are not a
+claim that every version is the minimum supported version.
+
+## Quick Start
+
+Follow these steps to clone the repository, build the Docker image, and
+verify that the application is running.
+
+```bash
+git clone https://github.com/Russellite/devops-intern-final.git
+cd devops-intern-final
+docker build --build-arg BUILD_SHA="$(git rev-parse --short HEAD)" -t containercraft:local ./app
+docker run -d --name containercraft-quickstart -p 8080:8080 containercraft:local
+curl -i http://localhost:8080/
+curl -i http://localhost:8080/healthz
+```
+
+The homepage should return HTTP 200 and display the ContainerCraft
+application. The health endpoint should also return HTTP 200.
+
+To remove the test container after verification:
+
+```bash
+docker rm -f containercraft-quickstart
+```
 
 ## Shell Scripts
 
@@ -584,7 +654,7 @@ The response also included the deployed image's build identifier:
 
 ```bash
 curl -s localhost:8500/v1/health/checks/nginx-app | head -c 600
-```
+ ```
 
 Consul reported:
 
@@ -675,6 +745,66 @@ Grafana Explore successfully retrieved, filtered and parsed the access logs usin
 
 For the complete setup instructions, configuration details, queries, verification results and troubleshooting notes, see [Loki Log Aggregation Setup](monitoring/loki_setup.md).
 
+## Troubleshooting
+
+During implementation, I encountered and resolved the following issues.
+
+### 1. Azure VM SSH Connection Failure
+
+- **Symptom:** VS Code Remote SSH could no longer connect to the Azure Ubuntu VM.
+- **Cause:** My Internet Service Provider (ISP) changed my public IP address. The Azure Network Security Group (NSG) still had the previous IP address configured in its inbound SSH rule.
+- **Resolution:** Checked my new public IP address and updated the Azure NSG inbound SSH rule to allow SSH access from the new IP.
+- **Verification:** Successfully reconnected to the Azure VM through VS Code Remote SSH.
+
+### 2. Docker Permission Denied
+
+- **Symptom:** Docker commands returned a permission-denied error when executed without `sudo`.
+- **Cause:** My Linux user was not a member of the `docker` group and therefore could not access the Docker daemon socket.
+- **Resolution:** Added my user to the Docker group and refreshed the group membership.
+
+  ```bash
+  sudo usermod -aG docker $USER
+  newgrp docker
+  ```
+
+- **Verification:** Ran the following command successfully without `sudo`:
+
+  ```bash
+  docker run hello-world
+  ```
+
+### 3. Hadolint Unavailable Through APT
+
+- **Symptom:** Attempting to install Hadolint through `apt` failed because the package was unavailable in the configured Ubuntu repositories.
+- **Cause:** Hadolint was not available through the package sources configured on the Azure Ubuntu VM.
+- **Resolution:** Used the Hadolint Docker image, pinned to version `v2.15.1`, instead of installing it directly on the VM.
+
+  ```bash
+  docker run --rm -i hadolint/hadolint:v2.15.1 < app/Dockerfile
+  ```
+
+- **Verification:** Successfully executed Hadolint against the project's Dockerfile and checked the reported lint results.
+
+These troubleshooting experiences reinforced the importance of network access management, Linux user permissions, and using containerized tools to maintain consistent development environments.
+
+## Known Limitations
+
+This project demonstrates an end-to-end DevOps workflow, but some components are configured for assessment and development purposes rather than production use.
+
+1. **Nomad and Consul deployment:** The deployment uses a development environment rather than a highly available production cluster. A production setup would require multiple servers, appropriate quorum configuration, and resilient service discovery.
+
+2. **Loki storage:** Loki uses local filesystem storage with a single-instance configuration. A production environment would benefit from durable object storage, backup policies, and a scalable storage architecture.
+
+3. **Log collection:** Promtail was used to satisfy the assessment requirements. For a future implementation, I would evaluate Grafana Alloy as the long-term log collection solution.
+
+4. **Security hardening:** The monitoring stack and development environment do not implement a complete production security model. I would add TLS, authentication, restricted network access, and centralized secrets management.
+
+5. **Automated deployment:** GitHub Actions builds and publishes the application image to GitHub Container Registry. However, publishing a new image does not automatically trigger a Nomad deployment. I would extend the pipeline with a controlled deployment stage, including deployment verification and rollback.
+
+6. **High availability and disaster recovery:** The monitoring and deployment components do not include a complete high-availability or disaster-recovery strategy. I would introduce redundancy, persistent backups, and recovery testing.
+
+With more time, I would focus on improving security, automating deployments, introducing highly available infrastructure, and making the monitoring stack more resilient.
+
 ## Implementation Status
 
 - [x] Repository initialization
@@ -684,5 +814,5 @@ For the complete setup instructions, configuration details, queries, verificatio
 - [x] GitHub Actions CI/CD pipeline
 - [x] Nomad deployment
 - [x] Loki log monitoring
-- [ ] Grafana visualization
-- [ ] Final documentation
+- [x] Grafana log exploration
+- [x] Final documentation
